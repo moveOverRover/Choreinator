@@ -57,6 +57,7 @@ export async function signIn(email: string, name: string) {
       role: isAdmin ? "admin" : "resident",
       formName: name.split(/\s+/)[0],
       participates: true,
+      cantDo: [],
       createdAt: new Date().toISOString(),
     });
   } else if (isAdmin && (existing.role !== "admin" || existing.status !== "approved")) {

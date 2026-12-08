@@ -13,6 +13,8 @@ export interface User {
   formName: string;
   /** Included in the lottery. Turn off for people who sit out a rotation. */
   participates: boolean;
+  /** Chore ids this person must never be given by the lottery. Set by admins only; residents never see it. */
+  cantDo: string[];
   createdAt: string;
 }
 

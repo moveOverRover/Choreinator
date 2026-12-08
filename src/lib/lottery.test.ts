@@ -151,4 +151,32 @@ describe("runLottery", () => {
     for (const a of r.assignments) counts[a.choreId] = (counts[a.choreId] ?? 0) + 1;
     for (const n of Object.values(counts)) expect(n).toBeLessThanOrEqual(9);
   });
+
+  it("never gives anyone a chore on their admin can't-do list, even as their own pick", () => {
+    for (let i = 0; i < 200; i++) {
+      const r = runLottery(
+        [chore("A"), chore("B"), chore("C")],
+        [
+          { id: "p1", name: "p1", choices: ["A", "B"], cantDo: ["A", "B"] },
+          { id: "p2", name: "p2", choices: [] },
+          { id: "p3", name: "p3", choices: [] },
+        ],
+        `cantdo-${i}`,
+      );
+      const m = byPerson(r);
+      expect(m.p1.choreId).toBe("C");
+      expect(m.p1.method).toBe("random");
+      expect(r.unassigned).toEqual([]);
+    }
+  });
+
+  it("combines the veto and the can't-do list", () => {
+    const r = runLottery(
+      [chore("A"), chore("B")],
+      [{ id: "p1", name: "p1", choices: [], veto: "A", cantDo: ["B"] }],
+      "both",
+    );
+    expect(r.assignments).toEqual([]);
+    expect(r.unassigned).toEqual(["p1"]);
+  });
 });

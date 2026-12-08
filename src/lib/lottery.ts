@@ -9,7 +9,7 @@
 //   3. Round 2 and 3: same thing with 2nd and then 3rd choices, for people who are
 //      still unassigned and only for chores that still have open slots.
 //   4. Anyone left over (lost every draw, or never submitted) is randomly given an
-//      open chore that is NOT their veto. A veto is never broken by the lottery: if
+//      open chore that is NOT their veto (nor on their admin-set can't-do list). A veto is never broken by the lottery: if
 //      the only slots left are someone's veto, they are reported as unassigned and an
 //      admin fixes it by hand.
 
@@ -28,6 +28,8 @@ export interface LotteryParticipant {
   name: string;
   /** Chore id this person cannot do. */
   veto?: string;
+  /** Extra chore ids an admin has ruled out for this person. Treated exactly like a veto. */
+  cantDo?: string[];
   /** Up to 3 chore ids, best first. "" = no preference at that rank. */
   choices: string[];
 }
@@ -62,7 +64,13 @@ export function runLottery(
   const assignments: LotteryAssignment[] = [];
   const assigned = new Set<string>();
 
-  // Sanitize choices: blank out unknown chores, duplicates, and the person's own veto.
+  // Everything a person must never get: their own veto plus the admin's can't-do list.
+  const excluded = new Map(
+    participants.map((p) => [p.id, new Set([p.veto, ...(p.cantDo ?? [])].filter(Boolean) as string[])]),
+  );
+  const isExcluded = (pid: string, cid: string) => excluded.get(pid)?.has(cid) ?? false;
+
+  // Sanitize choices: blank out unknown chores, duplicates, the veto and can't-do chores.
   // Positions are kept (a skipped 2nd choice stays empty) so that skipping a rank
   // never moves a later choice into an earlier, better round.
   const cleanChoices = new Map<string, string[]>();
@@ -70,7 +78,7 @@ export function runLottery(
     const seen = new Set<string>();
     const list: string[] = [];
     for (const c of p.choices.slice(0, 3)) {
-      const ok = c && choreById.has(c) && c !== p.veto && !seen.has(c);
+      const ok = c && choreById.has(c) && !isExcluded(p.id, c) && !seen.has(c);
       if (ok) seen.add(c);
       list.push(ok ? c : "");
     }
@@ -139,12 +147,12 @@ export function runLottery(
   const leftovers = rng.shuffle(participants.filter((p) => !assigned.has(p.id)));
   const unassigned: string[] = [];
   if (leftovers.length > 0) {
-    log.push(`--- Leftovers: ${leftovers.length} people get a random open chore (never their veto) ---`);
+    log.push(`--- Leftovers: ${leftovers.length} people get a random open chore (never their veto or a chore they can't do) ---`);
     const slotList: string[] = [];
     for (const c of chores) for (let i = 0; i < (openSlots.get(c.id) ?? 0); i++) slotList.push(c.id);
     const slotOwner: (number | undefined)[] = new Array(slotList.length).fill(undefined);
     const options = leftovers.map((p) =>
-      rng.shuffle(slotList.map((_, i) => i).filter((i) => slotList[i] !== p.veto)),
+      rng.shuffle(slotList.map((_, i) => i).filter((i) => !isExcluded(p.id, slotList[i]))),
     );
 
     const tryPlace = (pi: number, seen: Set<number>): boolean => {
@@ -174,7 +182,7 @@ export function runLottery(
         log.push(`${p.name} -> ${choreName(choreId)} (random).`);
       } else {
         unassigned.push(p.id);
-        log.push(`${p.name} could not be placed (no open slot that isn't their veto). Admin must assign by hand.`);
+        log.push(`${p.name} could not be placed (no open slot that isn't their veto or a chore they can't do). Admin must assign by hand.`);
       }
     });
   }

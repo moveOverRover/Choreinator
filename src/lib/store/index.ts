@@ -17,7 +17,7 @@ import { SheetsBackend } from "./sheets-backend";
 // ---- Table schema: tab name -> column headers (order matters) ----
 
 const SCHEMA = {
-  Users: ["email", "name", "status", "role", "formName", "participates", "createdAt"],
+  Users: ["email", "name", "status", "role", "formName", "participates", "createdAt", "cantDo"],
   Chores: ["id", "name", "description", "slots", "active", "formLabel", "sortOrder"],
   Rounds: ["id", "name", "status", "createdAt", "seed", "drawnAt", "publishedAt", "startsOn", "drawCount", "notifiedAt", "notifiedCount"],
   Preferences: ["roundId", "email", "veto", "choice1", "choice2", "choice3", "updatedAt"],
@@ -35,6 +35,7 @@ function toRow(tab: Tab, obj: object): string[] {
   return SCHEMA[tab].map((h) => {
     const v = rec[h];
     if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+    if (Array.isArray(v)) return v.join(",");
     return v === undefined || v === null ? "" : String(v);
   });
 }
@@ -59,6 +60,7 @@ function parseDb(raw: Record<string, string[][]>): Db {
       role: (r.role || "resident") as User["role"],
       formName: r.formName,
       participates: r.participates === "" ? true : bool(r.participates),
+      cantDo: (r.cantDo ?? "").split(",").map((x) => x.trim()).filter(Boolean),
       createdAt: r.createdAt,
     })),
     chores: rows("Chores")

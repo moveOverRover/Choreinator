@@ -25,8 +25,8 @@ export interface BoardCell {
 }
 
 export interface BoardWeek {
-  weekStart: string; // YYYY-MM-DD (Sunday)
-  weekEnd: string; // YYYY-MM-DD (Saturday)
+  weekStart: string; // YYYY-MM-DD (Monday)
+  weekEnd: string; // YYYY-MM-DD (Sunday): chores are due by 11:59pm this day
   cells: Record<string, BoardCell>; // by email
 }
 
@@ -73,10 +73,22 @@ export function addDays(date: string, n: number) {
   return dt.toISOString().slice(0, 10);
 }
 
-/** The Sunday on or before `date`. The house's chore weeks run Sunday-Saturday. */
+/**
+ * The Monday on or before `date`. The house's chore weeks run Monday-Sunday, and
+ * each week's chore is due by midnight at the end of Sunday.
+ */
 export function weekStartOf(date: string) {
-  const dow = new Date(date + "T00:00:00Z").getUTCDay();
-  return addDays(date, -dow);
+  const dow = new Date(date + "T00:00:00Z").getUTCDay(); // 0 = Sunday
+  return addDays(date, -((dow + 6) % 7));
+}
+
+/**
+ * The Monday that starts a round's first chore week. A round that starts on a
+ * Sunday (the old week start) gets its first due date the following Sunday,
+ * rather than a one-day week that's due the same night it starts.
+ */
+export function firstWeekStart(startsOn: string) {
+  return weekStartOf(addDays(startsOn, 1));
 }
 
 /**
@@ -102,8 +114,8 @@ export function parseFormRows(rows: string[][]): FormResponse[] {
 }
 
 /**
- * Build the board for every full or partial week from `from` (inclusive) to `to`
- * (inclusive). A person is "done" for a week if there is a form response in that
+ * Build the board for every week from the round's start `from` (see firstWeekStart)
+ * up to the week containing `to`. A person is "done" for a week if there is a form response in that
  * week for their chore; for shared chores the typed name must also match.
  */
 export function buildBoard(
@@ -113,7 +125,7 @@ export function buildBoard(
   to: string,
 ): BoardWeek[] {
   const weeks: BoardWeek[] = [];
-  for (let ws = weekStartOf(from); ws <= to; ws = addDays(ws, 7)) {
+  for (let ws = firstWeekStart(from); ws <= to; ws = addDays(ws, 7)) {
     const we = addDays(ws, 6);
     const inWeek = responses.filter((r) => r.date >= ws && r.date <= we);
     const cells: Record<string, BoardCell> = {};

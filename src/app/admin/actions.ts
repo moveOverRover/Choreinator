@@ -33,6 +33,9 @@ export async function updateUserAction(fd: FormData) {
     status,
     role,
     participates: fd.has("participatesField") ? fd.get("participates") === "on" : u.participates,
+    cantDo: fd.has("cantDoField")
+      ? [...new Set(fd.getAll("cantDo").map(String))].filter((id) => db.chores.some((c) => c.id === id))
+      : u.cantDo,
   });
   done();
 }
@@ -55,6 +58,7 @@ export async function addUsersAction(fd: FormData) {
       role: existing?.role ?? "resident",
       formName: existing?.formName || name.split(/\s+/)[0] || "",
       participates: existing?.participates ?? true,
+      cantDo: existing?.cantDo ?? [],
       createdAt: existing?.createdAt ?? new Date().toISOString(),
     });
   }
@@ -255,6 +259,7 @@ export async function runLotteryAction(fd: FormData) {
         id: u.email,
         name: u.name || u.email,
         veto: p?.veto || undefined,
+        cantDo: u.cantDo,
         // Keep blanks so a skipped rank stays skipped (see runLottery).
         choices: p ? [p.choice1, p.choice2, p.choice3] : [],
       };

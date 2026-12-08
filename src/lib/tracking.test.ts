@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, nameMatches, norm, parseDate, parseFormRows, weekStartOf, type BoardPerson } from "./tracking";
+import { buildBoard, firstWeekStart, nameMatches, norm, parseDate, parseFormRows, weekStartOf, type BoardPerson } from "./tracking";
 
 describe("tracking helpers", () => {
   it("normalizes chore labels", () => {
@@ -13,10 +13,18 @@ describe("tracking helpers", () => {
     expect(parseDate("nope")).toBeUndefined();
   });
 
-  it("uses Sunday-start weeks like the Chore Tracking tab", () => {
-    expect(weekStartOf("2026-02-01")).toBe("2026-02-01"); // Sunday
-    expect(weekStartOf("2026-02-07")).toBe("2026-02-01"); // Saturday
-    expect(weekStartOf("2026-02-08")).toBe("2026-02-08");
+  it("uses Monday-Sunday weeks (chores due Sunday at midnight)", () => {
+    expect(weekStartOf("2026-02-02")).toBe("2026-02-02"); // Monday
+    expect(weekStartOf("2026-02-07")).toBe("2026-02-02"); // Saturday
+    expect(weekStartOf("2026-02-08")).toBe("2026-02-02"); // Sunday: still the same week (due day)
+    expect(weekStartOf("2026-02-01")).toBe("2026-01-26"); // Sunday belongs to the week before
+    expect(weekStartOf("2026-02-09")).toBe("2026-02-09"); // next Monday starts a new week
+  });
+
+  it("starts a round's first week so the first due date is after the start day", () => {
+    expect(firstWeekStart("2026-11-23")).toBe("2026-11-23"); // Monday start: due Sun Nov 29
+    expect(firstWeekStart("2026-11-25")).toBe("2026-11-23"); // Wednesday start: due Sun Nov 29
+    expect(firstWeekStart("2026-11-22")).toBe("2026-11-23"); // Sunday start: first due the next Sunday
   });
 
   it("matches typed names loosely", () => {
@@ -51,8 +59,11 @@ describe("parseFormRows + buildBoard", () => {
   it("finds the right columns and builds weekly done/missed", () => {
     const responses = parseFormRows(rows);
     expect(responses).toHaveLength(3);
-    const weeks = buildBoard(people, responses, "2026-08-30", "2026-09-12");
-    expect(weeks.map((w) => w.weekStart)).toEqual(["2026-08-30", "2026-09-06"]);
+    const weeks = buildBoard(people, responses, "2026-08-31", "2026-09-13");
+    expect(weeks.map((w) => [w.weekStart, w.weekEnd])).toEqual([
+      ["2026-08-31", "2026-09-06"],
+      ["2026-09-07", "2026-09-13"],
+    ]);
     expect(weeks[0].cells["k@x"].done).toBe(true);
     expect(weeks[0].cells["m@x"].done).toBe(true);
     // Week 2: someone submitted KITCHEN CLEANING; chore isn't shared so it counts for Kait.
@@ -62,7 +73,14 @@ describe("parseFormRows + buildBoard", () => {
 
   it("requires a name match on shared chores", () => {
     const shared = people.map((p) => ({ ...p, shared: p.email === "k@x" }));
-    const weeks = buildBoard(shared, parseFormRows(rows), "2026-09-06", "2026-09-12");
+    const weeks = buildBoard(shared, parseFormRows(rows), "2026-09-07", "2026-09-13");
     expect(weeks[0].cells["k@x"].done).toBe(false); // "Sam" isn't Kait
+  });
+
+  it("counts a Sunday submission for the week that ends that Sunday, not the next one", () => {
+    const sunday = [rows[0], ["9/6/2026 23:50:00", "", "Melissa", "CORNER LOUNGE", "9/6/2026", "x", ""]];
+    const weeks = buildBoard(people, parseFormRows(sunday), "2026-08-31", "2026-09-13");
+    expect(weeks[0].cells["m@x"].done).toBe(true); // Aug 31 - Sep 6
+    expect(weeks[1].cells["m@x"].done).toBe(false); // Sep 7 - Sep 13
   });
 });
